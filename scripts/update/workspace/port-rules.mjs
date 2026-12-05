@@ -46,6 +46,20 @@ if (!policyFork) {
       .replace(/: NativePolicyWatcherFactory = \((?!_vendorName)(\w+), (\w+), (\w+)\) =>/g, ': NativePolicyWatcherFactory = (_vendorName, $1, $2, $3) =>'));
 }
 
+// 20-keymap-use-custom-lib: keep VSCodium's native-keymap fork when upstream bumps native-keymap (1.149.0:
+// ^3.3.5 -> ^3.4.0 rejects the package.json hunk). Version from VSCodium's own patch, as for policy-watcher; the
+// allowBuilds entry then follows through fork-allow-builds below.
+const keymapPatch = path.join(project, 'sources/vscodium/patches/20-keymap-use-custom-lib.patch');
+const keymapFork = fs.existsSync(keymapPatch)
+  ? /^\+\s*"@vscodium\/native-keymap": "([^"]+)"/m.exec(fs.readFileSync(keymapPatch, 'utf8'))?.[1] : undefined;
+if (!keymapFork) {
+  console.error(`native-keymap-fork: no "@vscodium/native-keymap" version in ${keymapPatch}; update this rule.`);
+  process.exitCode = 1;
+} else {
+  rule('native-keymap-fork', 'package.json', s =>
+    s.replace(/^(\s*)"native-keymap": "[^"]*"(,?)$/m, `$1"@vscodium/native-keymap": "${keymapFork}"$2`));
+}
+
 // 00-vsce-use-custom-lib: keep VSCodium's vsce fork when upstream bumps @vscode/vsce in build/package.json
 // (1.147.0 bumped 3.6.1 -> 4.1.1, rejecting the hunk).
 const vscePatch = path.join(project, 'sources/vscodium/patches/00-vsce-use-custom-lib.patch');
@@ -57,7 +71,30 @@ if (!vsceFork) {
 } else {
   rule('vsce-fork', 'build/package.json', s =>
     s.replace(/^(\s*)"@vscode\/vsce": "[^"]*"(,?)$/m, `$1"@vscodium/vsce": "${vsceFork}"$2`));
+  // The fork still depends on keytar, whose install script pnpm's strictDepBuilds refuses unless allowBuilds lists
+  // it. 1.149.0 dropped `keytar@7.9.0: true` from build/pnpm-workspace.yaml along with upstream's keytar-free vsce.
+  // Rules run before the lock refresh, so upstream's lock has no keytar: take the version from the previous
+  // finished tree's lock (the fork is unchanged since; update.sh needs that tree anyway).
+  const port = JSON.parse(fs.readFileSync(path.join(project, 'port.json'), 'utf8'));
+  const prevPath = path.join(path.resolve(project, port.from_dir ?? `../${port.from}`), 'work/latest-path.txt');
+  const prevLock = fs.existsSync(prevPath) ? path.join(fs.readFileSync(prevPath, 'utf8').trim(), 'vscode/build/pnpm-lock.yaml') : '';
+  const keytar = [path.join(root, 'build/pnpm-lock.yaml'), prevLock].filter(f => f && fs.existsSync(f))
+    .map(f => /^ {2}keytar@([^:(\s]+):$/m.exec(fs.readFileSync(f, 'utf8'))?.[1]).find(Boolean);
+  if (!keytar) {
+    console.error('vsce-fork-keytar-build: no keytar in build/pnpm-lock.yaml here or in the previous tree; if the fork still needs it, the build fails with ERR_PNPM_IGNORED_BUILDS.');
+  } else {
+    rule('vsce-fork-keytar-build', 'build/pnpm-workspace.yaml', s =>
+      /^\s+'?keytar@/m.test(s) ? s : s.replace(/^allowBuilds:\n/m, `allowBuilds:\n  keytar@${keytar}: true\n`));
+  }
 }
+
+// 52/53-ext-copilot-remove-it delete src/vs/platform/agentHost/node/copilot/; esbuild entry points that upstream
+// adds there (1.149.0: extensionHost/agentHostExtensionBootstrap and agentHostExtensionApi) break the bundle with
+// "Could not resolve". Drop only entries under that directory whose module is gone.
+rule('copilot-entry-points', 'build/next/index.ts', s => s.split('\n').filter(l => {
+  const m = /^\s*'(vs\/platform\/agentHost\/node\/copilot\/[^']+)',$/.exec(l);
+  return !m || fs.existsSync(path.join(root, 'src', `${m[1]}.ts`));
+}).join('\n'));
 
 // 22-osproxy-use-custom-lib: macOS universal-app globs name the forked proxy resolver (1.141.2, 1.142.0).
 rule('os-proxy-resolver-fork', 'build/darwin/create-universal-app.ts', s =>
