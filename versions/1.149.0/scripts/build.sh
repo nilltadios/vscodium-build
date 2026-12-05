@@ -21,10 +21,13 @@ target=$(cat work/latest-path.txt)
 container_target="/project/${target#"$project/"}"
 # CI runners may not delegate cgroup controllers to rootless podman; they set PODMAN_LIMITS="".
 read -ra limits <<< "${PODMAN_LIMITS---cpus=4 --memory=8g --memory-swap=12g}"
+# GITHUB_TOKEN (CI) authenticates the built-in extension downloads from api.github.com (build/lib/fetch.ts);
+# without it they share the runner IP's anonymous rate limit (403 on 2026-12-05). Unset locally: nothing passed.
 timed editor-build podman run --rm --name "vscodium-build-$(date +%s)" \
   --userns=keep-id "${limits[@]}" \
   --security-opt=no-new-privileges --cap-drop=all \
   -v "$project:/project:z" -e HOME=/project/cache/home \
+  ${GITHUB_TOKEN:+-e GITHUB_TOKEN} \
   "$image" bash /project/scripts/container-build.sh "$container_target"
 printf 'Editor build complete: %s/VSCode-linux-x64\n' "$target"
 timed telemetry-defaults node scripts/check-telemetry-defaults.mjs "$target/vscode"

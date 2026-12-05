@@ -44,6 +44,8 @@ jobs:
     timeout-minutes: 300
     env:
       GH_TOKEN: ${{ github.token }}
+      # build.sh passes it into the build container: authenticated api.github.com calls for the built-in extensions
+      GITHUB_TOKEN: ${{ github.token }}
       # the local-host guards in fetch.sh/verify.sh (home-root inventory, installed editor) do not apply here
       HOST_GUARDS: "0"
       # rootless podman on hosted runners cannot set cgroup limits; the runner is the limit
