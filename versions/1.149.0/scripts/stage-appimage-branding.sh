@@ -13,6 +13,14 @@ cmp "$project/assets/branding/logo.png" "$appdir/vscodium.png"
 [[ "$(readlink "$appdir/.DirIcon")" == vscodium.png ]]
 rg -qx "X-AppImage-Version=$version" "$appdir/vscodium-local.desktop"
 rg -qx 'Comment=Code editor' "$appdir/vscodium-local.desktop"
+# Wayland shells (COSMIC, GNOME) match a window to its desktop entry by app_id,
+# which Electron takes from package.json "desktopName" ("codium.desktop" -> "codium").
+# Gear Lever and similar tools rename the entry, so StartupWMClass must carry it.
+rg -qx 'StartupWMClass=codium' "$appdir/vscodium-local.desktop"
+pkg="$appdir/usr/share/codium/resources/app/package.json"
+if [[ -f $pkg ]]; then
+  [[ "StartupWMClass=$(jq -r '.desktopName | sub("\\.desktop$"; "")' "$pkg")" == "$(rg -x 'StartupWMClass=.*' "$appdir/vscodium-local.desktop")" ]]
+fi
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$appdir/vscodium-local.desktop"
 fi

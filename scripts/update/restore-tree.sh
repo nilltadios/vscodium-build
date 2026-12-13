@@ -13,7 +13,8 @@ set -euo pipefail
 ws=$(realpath "${1:?Usage: restore-tree.sh versions/<v>}")
 cd "$ws"
 if [[ -f evidence/port-patches.sha256 ]]; then
-  sha256sum -c --quiet evidence/port-patches.sha256
+  # Entries are absolute paths on the porting machine; check them relative to this workspace, as build.sh does.
+  sed -E "s#^([0-9a-f]{64}) [ *]/.*/(patches/)#\1  \2#" evidence/port-patches.sha256 | sha256sum -c --quiet -
   printf 'Patch hashes match evidence/port-patches.sha256.\n'
 fi
 bash scripts/prepare-work.sh
