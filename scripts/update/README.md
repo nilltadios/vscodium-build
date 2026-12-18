@@ -82,6 +82,22 @@ replay can find it.
 | `clean-workspaces.sh [--apply \| --purge LOG]` | after `release.sh --finish`: dry run by default; `--apply` moves every `work/`, `cache/` (except `cache/tools`, the pinned appimagetool/runtime) and all but the newest `dist/` to Trash, logs each entry in `logs/cleanup-<stamp>.tsv`, and removes superseded builder and Node base images; `--purge LOG` permanently deletes only the Trash entries that log lists. Next update starts with `restore-tree.sh` |
 | `restore-tree.sh versions/<v>` | recreate a finished workspace's patched tree (and its Electron typings) from its `sources/` and `patches/rebased/` when `work/` was cleaned up, so `update.sh` can port from it; checks the patch hashes and that every patch applies |
 
+### New pnpm version
+
+When a release's `package.json` pins another pnpm (`packageManager`), `image-tag.sh` stops until the workspace
+`Containerfile` has the same `PNPM_VERSION` and its tarball's `PNPM_SHA256`. Get the hash, checking the tarball
+against the registry's `dist.integrity` first (the two `sha512-` lines must be equal), then rerun `update.sh`:
+
+```bash
+v=12.26.0; d=$(mktemp -d); curl -fsSL --retry 3 -o "$d/pnpm.tgz" "https://registry.npmjs.org/pnpm/-/pnpm-$v.tgz"
+curl -fsSL "https://registry.npmjs.org/pnpm/$v" | jq -r .dist.integrity
+echo "sha512-$(openssl dgst -sha512 -binary "$d/pnpm.tgz" | base64 -w0)"
+sha256sum "$d/pnpm.tgz"
+```
+
+1.151.0 (2026-12-18): pnpm 12.26.0, SHA-256 `4eff4ee4b144497f0df99d822e7aa0d3a546fd5880bad155a87365bc7617ed64`.
+Since 1.151 the pnpmfile also hashes `build/npm/headers`, which `port-deps.sh` copies into the porting install.
+
 ## Verification
 
 ```bash
