@@ -13,6 +13,10 @@ if [[ -f $tree/pnpm-lock.yaml ]]; then
   members=$(sed -nE 's/^  - (.+)$/\1/p' <(sed -n '/^packages:/,/^[a-z]/p' "$tree/pnpm-workspace.yaml"))
   inputs=(package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.mjs build/npm/pnpm/nativeBuildEnv.ts)
   for member in $members; do inputs+=("$member/package.json"); done
+  # VS Code 1.151+: the pnpmfile hashes the header overlay (build/npm/headers) into the native build key.
+  if [[ -d $tree/build/npm/headers ]]; then
+    while IFS= read -r header; do inputs+=("$header"); done < <(cd "$tree" && find build/npm/headers -type f | LC_ALL=C sort)
+  fi
   # patchedDependencies: pnpm applies these patch files during the install.
   while IFS= read -r patch; do inputs+=("$patch"); done < <(sed -n '/^patchedDependencies:/,/^[a-zA-Z]/{s/^  [^:]*: *//p}' "$tree/pnpm-workspace.yaml")
   install=(pnpm install --frozen-lockfile --ignore-scripts --filter .)
